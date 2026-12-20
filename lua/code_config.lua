@@ -155,7 +155,7 @@ vim.keymap.set("n", "<localleader>qf", toggle_qf, { desc = "Toggle quickfix" })
 require("neowiki").setup({
   wiki_dirs = {
     { name = "wiki", path = vim.g.MDir },
-    { name = "todo", path = "todo" }, --for neowiki development
+    -- { name = "todo", path = "todo" }, --for neowiki development
   },
   discover_nested_roots = true,
   keymaps = {
@@ -229,7 +229,7 @@ Formatter.formatters_by_ft = {
       filename = "unnamed.py"
     end
     return {
-      { "isort", "--filename", filename, "-" },
+      { "ruff", "check", "--select", "I", "--fix", "--stdin-filename", filename, "-" },
       { "ruff", "format", "--stdin-filename", filename, "-" },
     }
   end,
