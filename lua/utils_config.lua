@@ -451,32 +451,19 @@ mini_misc.setup_auto_root()
 mini_misc.setup_restore_cursor()
 
 vim.o.cmdheight = 0
+vim.opt.messagesopt = "hit-enter,history:1000,timeout:4000,maxheight:1"
 require("vim._core.ui2").enable({
   enable = true,
   msg = {
     targets = {
       [""] = "msg", -- Default target for general messages
-      empty = "cmd", -- Empty messages route to the command line to prevent blank popups
-      bufwrite = "msg", -- File save notifications (e.g., "written") appear briefly
-      confirm = "cmd", -- Interactive confirmations (e.g., y/n prompts) stay at the command line
-      emsg = "pager", -- Errors pop up in the pager so you have room to read stack traces
-      echo = "msg", -- Standard `print()` or `echo` output
-      echomsg = "msg", -- `:echomsg` output
-      echoerr = "pager", -- `:echoerr` output goes to pager so it isn't missed
-    },
-    cmd = {
-      -- Clamps the maximum height to 50% of the screen so massive outputs don't overtake the buffer
-      height = 0.5,
-    },
-    dialog = {
-      height = 0.5,
-    },
-    msg = {
-      height = 0.5,
-      timeout = 4000, -- Ephemeral messages automatically disappear after 4000ms (4 seconds)
-    },
-    pager = {
-      height = 0.5,
+      empty = "cmd", -- Empty messages route to command line
+      bufwrite = "msg", -- File save notifications appear briefly
+      confirm = "cmd", -- Interactive prompts stay at command line
+      emsg = "pager", -- Errors pop up in the pager for full stack traces
+      echo = "msg", -- Standard print() or echo output
+      echomsg = "msg", -- :echomsg output
+      echoerr = "pager", -- :echoerr output goes to pager
     },
   },
 })
@@ -633,3 +620,9 @@ vim.api.nvim_create_user_command(
 )
 
 require("mini.input").setup()
+
+-- Custom keymap to clear multicursors
+vim.keymap.set("n", "dQ", function()
+  local ns = vim.api.nvim_create_namespace("nvim.multicursor")
+  vim.api.nvim_buf_clear_namespace(0, ns, 0, -1)
+end, { desc = "Clear all multicursors" })
