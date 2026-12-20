@@ -280,7 +280,7 @@ function M.debug_delete()
   -- Iterate from 2 to N-1 (skipping the first and last wrapper lines)
   for i = 2, #lines - 1 do
     local line = lines[i]:gsub(indent_pattern, "")
-    if not line:match("core%.debugger%.set_trace") then
+    if not line:match("core%.debugger.*set_trace") then
       table.insert(filtered_lines, line)
     end
   end
