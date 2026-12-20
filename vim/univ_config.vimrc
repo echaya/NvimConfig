@@ -24,7 +24,7 @@ xnoremap <silent> <A-k> :m '<-2<cr>gv=gv
 cnoremap <expr> <c-n> wildmenumode() ? "\<c-n>" : "\<down>"
 cnoremap <expr> <c-p> wildmenumode() ? "\<c-p>" : "\<up>"
 
-" swap v and Ctrl-v
+"" swap v and Ctrl-v
 "nnoremap  v <C-V>
 "nnoremap <C-V> v
 
@@ -46,12 +46,6 @@ cnoremap <expr> <c-p> wildmenumode() ? "\<c-p>" : "\<up>"
 :command BuildCodeFence %s/#\s*In\[\s*\d*\s*\]\?:/###/g
 
 
-" execute macro at visual range, does not stop when no match
-function! ExecuteMacroOverVisualRange()
-    echo "@".getcmdline()
-    execute ":'<,'>normal! @".nr2char(getchar())
-endfunction
-xnoremap @ :<C-u>call ExecuteMacroOverVisualRange()<CR>
 
 " toggle UPPER CASE, lower case and Title Case in visual mode
 function! TwiddleCase(str)
