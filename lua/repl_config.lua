@@ -188,7 +188,7 @@ vim.api.nvim_create_autocmd("FileType", {
     create_repl_sender_yarepl("<localleader>pL", "yarepl length", "len(%s)")
     create_repl_sender_yarepl("<localleader>pt", "yarepl type", "type(%s)")
 
-    vim.keymap.set("n", "<localleader>y", function()
+    vim.keymap.set("n", "<localleader>yy", function()
       local target_id = (vim.v.count == 0) and vim.fn.tabpagenr() or vim.v.count
 
       local var_name = vim.fn.expand("<cword>")
@@ -210,6 +210,52 @@ vim.api.nvim_create_autocmd("FileType", {
       vim.cmd(string.format("%dYarepl exec $ipython %s", target_id, command_to_send))
       vim.notify("Sent to REPL: " .. command_to_send, vim.log.levels.INFO)
     end, { buffer = args.buf, desc = "yarepl df to clipboard os aware ipython" })
+
+    vim.keymap.set("n", "<localleader>yh", function()
+      local target_id = (vim.v.count == 0) and vim.fn.tabpagenr() or vim.v.count
+
+      local var_name = vim.fn.expand("<cword>")
+      if not var_name or var_name == "" then
+        vim.notify("No variable found under cursor.", vim.log.levels.WARN)
+        return
+      end
+
+      local command_to_send
+      if vim.fn.has("unix") == 1 then
+        command_to_send = string.format(
+          "import linutils.cb_helper; linutils.cb_helper.to_clipboard(%s.reset_index().head(5))",
+          var_name
+        )
+      else
+        command_to_send = string.format("%s.head(5).to_clipboard()", var_name)
+      end
+
+      vim.cmd(string.format("%dYarepl exec $ipython %s", target_id, command_to_send))
+      vim.notify("Sent to REPL: " .. command_to_send, vim.log.levels.INFO)
+    end, { buffer = args.buf, desc = "yarepl df.head(5) to clipboard os aware ipython" })
+
+    vim.keymap.set("n", "<localleader>yt", function()
+      local target_id = (vim.v.count == 0) and vim.fn.tabpagenr() or vim.v.count
+
+      local var_name = vim.fn.expand("<cword>")
+      if not var_name or var_name == "" then
+        vim.notify("No variable found under cursor.", vim.log.levels.WARN)
+        return
+      end
+
+      local command_to_send
+      if vim.fn.has("unix") == 1 then
+        command_to_send = string.format(
+          "import linutils.cb_helper; linutils.cb_helper.to_clipboard(%s.reset_index().tail(5))",
+          var_name
+        )
+      else
+        command_to_send = string.format("%s.tail(5).to_clipboard()", var_name)
+      end
+
+      vim.cmd(string.format("%dYarepl exec $ipython %s", target_id, command_to_send))
+      vim.notify("Sent to REPL: " .. command_to_send, vim.log.levels.INFO)
+    end, { buffer = args.buf, desc = "yarepl df.tail(5) to clipboard os aware ipython" })
 
     vim.keymap.set("v", "<CR>", function()
       local target_id = (vim.v.count == 0) and vim.fn.tabpagenr() or vim.v.count
@@ -330,6 +376,22 @@ vim.api.nvim_create_autocmd("FileType", {
     vim.keymap.set("n", "<localleader>dd", function()
       repl.debug_delete()
     end, { buffer = true, desc = "delete debug cell and traces" })
+    vim.keymap.set("n", "<localleader>pr", function()
+      vim.cmd("normal! p")
+      local line = vim.api.nvim_get_current_line()
+      -- 3. Parse the line using Lua patterns:
+      --    ^(%s*)       -> Captures leading indentation spaces/tabs
+      --    ([^%.]+)     -> Captures the dataframe variable name (everything before the dot)
+      --    %.to_(%w+)   -> Captures the export format (e.g., pickle, csv, parquet) after '.to_'
+      --    %((.*)%)     -> Captures everything inside the parentheses (file path, arguments)
+      local indent, var_name, format, args = string.match(line, "^(%s*)([^%.]+)%.to_(%w+)%((.*)%)")
+      if indent and var_name and format and args then
+        local new_line = string.format("%s%s = pd.read_%s(%s)", indent, var_name, format, args)
+        vim.api.nvim_set_current_line(new_line)
+      else
+        vim.notify("Pasted line does not match a valid 'to_*' Pandas pattern.", vim.log.levels.WARN)
+      end
+    end, { desc = "Paste and convert Pandas to_* to read_*" })
   end,
 })
 
