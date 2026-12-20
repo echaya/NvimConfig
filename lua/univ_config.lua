@@ -1,18 +1,17 @@
 -- setup leap
 local leap = require("leap")
 leap.opts.vim_opts["go.ignorecase"] = false
-leap.opts.on_beacons = function(targets, _, _)
-  for _, t in ipairs(targets) do
-    if t.label and t.beacon then
-      t.beacon[1] = 0
-    end
-  end
-end
-require("leap").opts.preview = function(ch0, ch1, ch2)
-  return not (ch1:match("%s") or (ch0:match("%a") and ch1:match("%a") and ch2:match("%a")))
-end
+require("leap").opts.offset_labels = false
+require("leap").opts.preview = false
 leap.opts.equivalence_classes = { " \t\r\n", "([{", ")]}", "'\"`" }
-vim.api.nvim_set_hl(0, "LeapBackdrop", { link = "Comment" })
+vim.api.nvim_create_autocmd("ColorScheme", {
+  group = vim.api.nvim_create_augroup("LeapBackdrop", {}),
+  callback = function()
+    if vim.g.colors_name == "this_color_scheme_needs_backdrop" then
+      require("leap.user").set_backdrop_highlight("Comment")
+    end
+  end,
+})
 leap.opts.preview_filter = false
 require("leap.user").set_repeat_keys("<enter>", "<backspace>")
 -- leap core
@@ -24,15 +23,13 @@ end, { desc = "leap forward" })
 vim.keymap.set({ "o" }, "S", function()
   leap.leap({ inclusive = true, offset = 0, backward = true })
 end, { desc = "leap backward" })
+
+-- leap visit
 vim.keymap.set({ "n", "x", "o" }, "gs", "<Plug>(leap-visit)")
 -- leap treesitter
-vim.keymap.set({ "n", "x", "o" }, "R", function()
-  require("leap.treesitter").select({ opts = require("leap.user").with_traversal_keys("R", "r") })
+vim.keymap.set({ "x", "o" }, "R", function()
+  require("leap.treesitter").select({ opts = require("leap.user").with_traversal_keys("n", "N") })
 end, { desc = "leap tree sitter" })
--- leap remote
-vim.keymap.set({ "o" }, "r", function()
-  require("leap.remote").action()
-end)
 
 local augend = require("dial.augend")
 require("dial.config").augends:register_group({
@@ -117,7 +114,7 @@ require("mini.operators").setup({
   },
   sort = {
     -- go sort
-    prefix = "gs",
+    prefix = "gA",
   },
   multiply = {
     prefix = "",
