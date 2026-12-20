@@ -5,53 +5,13 @@ local CONFIG = {
   width_nofocus = 15,
   width_nofocus_detailed = 30,
   width_preview = 100,
-  sort_limit = 100, -- Max files before disabling details/sort
-  sort_warning_cd = 2000, -- Cooldown for warnings (ms)
-  cache_limit = 1000, -- Max No. of dir to be cached
 }
 
 local STATE = {
   show_details = true,
   show_dotfiles = true,
   show_preview = true,
-  sort_mode = "name", -- "name" | "date" | "size"
-  last_warn_time = 0,
 }
-
-local STAT_CACHE = {} -- Map: path -> fs_stat
-local CACHED_DIRS = {} -- Set: dir_path -> boolean
-local CACHE_DIR_COUNT = 0 -- Counter for cached directories
-local LARGE_DIRS = {} -- Set: dir_path -> boolean (Too large for details)
-
--- Clear cache (used on close, overflow, or synchronize)
-local clear_cache = function()
-  STAT_CACHE = {}
-  CACHED_DIRS = {}
-  LARGE_DIRS = {}
-  CACHE_DIR_COUNT = 0
-end
-
-local ensure_stats = function(fs_entries)
-  if #fs_entries == 0 then
-    return
-  end
-
-  local dir_path = vim.fs.dirname(fs_entries[1].path)
-
-  if not CACHED_DIRS[dir_path] then
-    if CACHE_DIR_COUNT >= CONFIG.cache_limit then
-      clear_cache()
-    end
-    CACHED_DIRS[dir_path] = true
-    CACHE_DIR_COUNT = CACHE_DIR_COUNT + 1
-  end
-
-  for _, entry in ipairs(fs_entries) do
-    if not STAT_CACHE[entry.path] then
-      STAT_CACHE[entry.path] = vim.uv.fs_stat(entry.path)
-    end
-  end
-end
 
 local format_size = function(size)
   if not size then
@@ -101,107 +61,15 @@ local my_prefix = function(fs_entry)
     return mini_files.default_prefix(fs_entry)
   end
 
-  local fs_stat = STAT_CACHE[fs_entry.path]
-  -- Fallback: In case fs_stat is missing (due to cache clearance), fetch now
-  local parent_dir = vim.fs.dirname(fs_entry.path)
-  if not fs_stat and not LARGE_DIRS[parent_dir] then
-    fs_stat = vim.uv.fs_stat(fs_entry.path)
-    STAT_CACHE[fs_entry.path] = fs_stat
-  end
-
+  -- Fetch fs_stat directly on demand without caching
+  local fs_stat = vim.uv.fs_stat(fs_entry.path)
   local prefix, hl = mini_files.default_prefix(fs_entry)
-
-  local pre_prefix = "..."
-  if not LARGE_DIRS[parent_dir] then
-    pre_prefix = my_pre_prefix(fs_stat)
-  end
+  local pre_prefix = my_pre_prefix(fs_stat)
 
   if pre_prefix == "" then
     return prefix, hl
   end
   return pre_prefix .. " " .. prefix, hl
-end
-
-local sorter = function(fs_entries, fs_accessor)
-  table.sort(fs_entries, function(a, b)
-    -- 1. Directories always come first and sorted by name
-    if a.fs_type ~= b.fs_type then
-      return a.fs_type == "directory"
-    end
-    if a.fs_type == "directory" then
-      return a.name:lower() < b.name:lower()
-    end
-    -- 2. Files are sorted using the provided accessor
-    local stat_a = STAT_CACHE[a.path]
-    local stat_b = STAT_CACHE[b.path]
-
-    local val_a = stat_a and fs_accessor(stat_a) or 0
-    local val_b = stat_b and fs_accessor(stat_b) or 0
-    return val_a > val_b
-  end)
-  return fs_entries
-end
-
-local custom_sort = function(fs_entries)
-  if #fs_entries == 0 then
-    return fs_entries
-  end
-
-  local dir_path = vim.fs.dirname(fs_entries[1].path)
-
-  -- 1. Check if Active Directory
-  local explorer = mini_files.get_explorer_state()
-  local is_active = false
-  if explorer then
-    local focused_dir = explorer.branch[explorer.depth_focus]
-    if dir_path == focused_dir then
-      is_active = true
-    end
-  end
-
-  -- 2. check if the dir too big
-  if #fs_entries > CONFIG.sort_limit then
-    -- if file_count > CONFIG.sort_limit then
-    LARGE_DIRS[dir_path] = true
-
-    if is_active and STATE.sort_mode ~= "name" then
-      local now = vim.uv.now()
-      if (now - STATE.last_warn_time) > CONFIG.sort_warning_cd then
-        vim.notify(
-          "Directory too large ("
-            .. #fs_entries
-            .. " > "
-            .. CONFIG.sort_limit
-            .. "). Sorting aborted.",
-          vim.log.levels.WARN
-        )
-        STATE.last_warn_time = now
-      end
-    end
-
-    return mini_files.default_sort(fs_entries)
-  else
-    LARGE_DIRS[dir_path] = nil
-  end
-
-  local mode_to_use = is_active and STATE.sort_mode or "name"
-
-  if STATE.show_details or mode_to_use ~= "name" then
-    ensure_stats(fs_entries)
-  end
-
-  -- 3. perform sorting
-  if mode_to_use == "size" then
-    return sorter(fs_entries, function(s)
-      return s.size
-    end)
-  elseif mode_to_use == "date" then
-    return sorter(fs_entries, function(s)
-      return s.mtime.sec
-    end)
-  else
-    return mini_files.default_sort(fs_entries)
-  end
 end
 
 local toggle_details = function()
@@ -226,28 +94,10 @@ local toggle_preview = function()
   mini_files.refresh({ windows = { preview = STATE.show_preview } })
 end
 
-local set_sort = function(mode)
-  if STATE.sort_mode == mode then
-    return
-  end
-  STATE.sort_mode = mode
-
-  local msg = "Sort: Name (A-Z)"
-  if mode == "size" then
-    msg = "Sort: Size (Descending)"
-  end
-  if mode == "date" then
-    msg = "Sort: Date (Newest)"
-  end
-
-  vim.notify(msg, vim.log.levels.INFO)
-  mini_files.refresh({ content = { sort = custom_sort } })
-end
-
 local safe_synchronize = function()
-  mini_files.synchronize()
-  clear_cache()
-  vim.notify("Synchronized & Cache Cleared", vim.log.levels.INFO)
+  if mini_files.synchronize() then
+    vim.notify("Synchronized", vim.log.levels.INFO)
+  end
 end
 
 local open_totalcmd = function()
@@ -258,7 +108,7 @@ local open_totalcmd = function()
   if not vim.g.total_cmd_exe then
     return vim.notify("Global 'total_cmd_exe' not set.", vim.log.levels.ERROR)
   end
-  vim.cmd(string.format("!%s /O /T /L='%s'", vim.g.total_cmd_exe, entry.path))
+  vim.system({ vim.g.total_cmd_exe, "/O", "/T", "/L=" .. entry.path })
   mini_files.close()
 end
 
@@ -292,44 +142,50 @@ local yank_scp_command = function()
   local scp_cmd = string.format('scp -P 8080 %s.spaces:"%s" .', short_host, path)
   local b64 = vim.base64.encode(scp_cmd)
   local osc52 = string.format("\27]52;c;%s\7", b64)
-  vim.uv.fs_write(1, osc52, -1)
+  vim.api.nvim_ui_send(osc52)
   vim.notify("📋 Copied SCP command:\n" .. scp_cmd, vim.log.levels.INFO)
   mini_files.close()
 end
 
 local yank_latest_scp = function()
-  clear_cache()
-  if STATE.sort_mode ~= "date" then
-    set_sort("date")
-  else
-    mini_files.refresh({ content = { sort = custom_sort } })
-  end
-
   local n_lines = vim.api.nvim_buf_line_count(0)
+  local latest_entry = nil
+  local latest_mtime = -1
+  local latest_line = 1
+
   for i = 1, n_lines do
     local entry = mini_files.get_fs_entry(0, i)
     if entry and entry.fs_type == "file" then
-      vim.api.nvim_win_set_cursor(0, { i, 0 })
-      yank_scp_command()
-      return
+      local stat = vim.uv.fs_stat(entry.path)
+      if stat and stat.mtime and stat.mtime.sec > latest_mtime then
+        latest_mtime = stat.mtime.sec
+        latest_entry = entry
+        latest_line = i
+      end
     end
   end
 
-  vim.notify("No files found.", vim.log.levels.WARN)
+  if latest_entry then
+    vim.api.nvim_win_set_cursor(0, { latest_line, 0 })
+    yank_scp_command()
+  else
+    vim.notify("No files found.", vim.log.levels.WARN)
+  end
 end
 
 local map_split = function(buf_id, lhs, direction, close)
   local rhs = function()
-    local cur_target = mini_files.get_explorer_state().target_window
+    local state = mini_files.get_explorer_state()
+    local cur_target = state and state.target_window
+    if not cur_target or not vim.api.nvim_win_is_valid(cur_target) then
+      return
+    end
     local new_target = vim.api.nvim_win_call(cur_target, function()
       vim.cmd(direction .. " split")
       return vim.api.nvim_get_current_win()
     end)
     mini_files.set_target_window(new_target)
-    mini_files.go_in()
-    if close then
-      mini_files.close()
-    end
+    mini_files.go_in({ close_on_file = close })
   end
   vim.keymap.set("n", lhs, rhs, { buffer = buf_id, desc = "split " .. direction })
 end
@@ -351,30 +207,9 @@ mini_files.setup({
     width_nofocus = CONFIG.width_nofocus_detailed,
     width_preview = CONFIG.width_preview,
   },
-  content = { prefix = my_prefix, sort = custom_sort },
-})
-
--- Navigation Wrappers
-local go_in_reset = function()
-  STATE.sort_mode = "name"
-  mini_files.go_in()
-end
-
-local go_out_reset = function()
-  STATE.sort_mode = "name"
-  mini_files.go_out()
-end
-
-local go_in_plus_reset = function()
-  STATE.sort_mode = "name"
-  mini_files.go_in({ close_on_file = true })
-end
-
-vim.api.nvim_create_autocmd("User", {
-  pattern = "MiniFilesExplorerClose",
-  callback = function()
-    clear_cache()
-  end,
+  content = {
+    prefix = my_prefix,
+  },
 })
 
 vim.api.nvim_create_autocmd("User", {
@@ -386,26 +221,12 @@ vim.api.nvim_create_autocmd("User", {
       vim.keymap.set("n", lhs, rhs, { buffer = b, desc = desc })
     end
 
-    map("l", go_in_reset, "go in (reset sort)")
-    map("h", go_out_reset, "go out (reset sort)")
-    map("<CR>", go_in_plus_reset, "go in plus (reset sort)")
-
     map("g.", toggle_dotfiles, "toggle dot files")
     map("<a-h>", toggle_dotfiles, "toggle dot files")
     map("gp", toggle_preview, "toggle preview")
-
     map("g,", toggle_details, "toggle file details")
-    map("gz", function()
-      set_sort("size")
-    end, "Sort by Size")
-    map("gm", function()
-      set_sort("date")
-    end, "Sort by Modified")
-    map("ga", function()
-      set_sort("name")
-    end, "Sort by Name")
 
-    map("=", safe_synchronize, "synchronize & clear cache")
+    map("=", safe_synchronize, "synchronize")
     map("gt", open_totalcmd, "open in totalcmd")
     map("gx", open_file_externally, "open externally")
     map("gy", yank_scp_command, "copy scp command")
@@ -420,21 +241,11 @@ vim.api.nvim_create_autocmd("User", {
   end,
 })
 
-vim.api.nvim_create_autocmd("User", {
-  pattern = "MiniFilesBufferUpdate",
-  callback = function()
-    clear_cache()
-  end,
-})
-
 vim.keymap.set("n", "<leader>e", function()
   if not mini_files.close() then
-    STATE.sort_mode = "name"
-    clear_cache()
     mini_files.open()
   end
 end, { desc = "mini files" })
-
 local map_combo = require("mini.keymap").map_combo
 map_combo({ "i", "t" }, "jk", "<BS><BS><Cmd>stopinsert<CR>", { delay = 150 })
 map_combo({ "c", "s", "x" }, "jk", "<BS><BS><Esc>", { delay = 150 })
