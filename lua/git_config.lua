@@ -11,7 +11,6 @@ require("mini.diff").setup({
 local function is_codediff_active()
   local ft = vim.bo.filetype
   local buf_name = vim.api.nvim_buf_get_name(0)
-
   return ft == "codediff-explorer" or buf_name:find("^codediff://") ~= nil
 end
 
@@ -22,6 +21,7 @@ vim.keymap.set("n", "]v", function()
     require("mini.diff").goto_hunk("next")
   end
 end, { desc = "Jump to next hunk (CodeDiff or mini.diff)" })
+
 vim.keymap.set("n", "[v", function()
   if is_codediff_active() then
     require("codediff").prev_hunk()

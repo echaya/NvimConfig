@@ -21,6 +21,16 @@ require("nvim-treesitter").install({
   "json",
 })
 
+require("nvim-treesitter-textobjects").setup({
+  select = {
+    lookahead = true, -- Automatically jump forward to matching text object
+    include_surrounding_whitespace = false,
+  },
+  move = {
+    set_jumps = true, -- Add jumps to Neovim's jumplist (<C-o> / <C-i>)
+  },
+})
+
 local move = require("nvim-treesitter-textobjects.move")
 local move_mappings = {
   {
@@ -38,22 +48,6 @@ local move_mappings = {
       move.goto_next_start("@class.outer", "textobjects")
     end,
     desc = "Next class start",
-  },
-  {
-    mode = { "n", "x", "o" },
-    lhs = "]a",
-    fn = function()
-      move.goto_next_start("@parameter.inner", "textobjects")
-    end,
-    desc = "Next argument/parameter",
-  },
-  {
-    mode = { "n", "x", "o" },
-    lhs = "]s",
-    fn = function()
-      move.goto_next_start("@section.outer", "textobjects")
-    end,
-    desc = "Next section/heading",
   },
   {
     mode = { "n", "x", "o" },
@@ -86,22 +80,6 @@ local move_mappings = {
       move.goto_previous_start("@class.outer", "textobjects")
     end,
     desc = "Prev class start",
-  },
-  {
-    mode = { "n", "x", "o" },
-    lhs = "[a",
-    fn = function()
-      move.goto_previous_start("@parameter.inner", "textobjects")
-    end,
-    desc = "Prev argument/parameter",
-  },
-  {
-    mode = { "n", "x", "o" },
-    lhs = "[s",
-    fn = function()
-      move.goto_previous_start("@section.outer", "textobjects")
-    end,
-    desc = "Prev section/heading",
   },
   {
     mode = { "n", "x", "o" },
@@ -323,9 +301,14 @@ vim.lsp.config.ty = {
   cmd = { "ty", "server" },
   filetypes = { "python" },
   settings = {
-    ty = {},
+    ty = {
+      completions = {
+        autoImport = false,
+      },
+    },
   },
-  root_dir = vim.fs.root(0, { ".git/", "pyproject.toml" }),
+  root_markers = { "pyproject.toml", ".git" },
+  capabilities = capabilities,
 }
 
 vim.lsp.config.pylsp = {
